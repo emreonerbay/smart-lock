@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <WiFi.h>
+#include <WebServer.h>
 #include <ESP32Servo.h>
 #include <esp_system.h>
 #include "secrets.h"
@@ -14,6 +15,13 @@ const int UNLOCKED_ANGLE = 90;
 
 Servo lockServo;
 int currentAngle = LOCKED_ANGLE;  // remember where the servo is
+
+WebServer server(80);  // port 80: default port for HTTP
+
+// Runs when a browser opens the main page "/"
+void handleRoot() {
+  server.send(200, "text/html", "<h1>Smart Lock</h1><p>Hello from ESP32!</p>");
+}
 
 // If the last reset was caused by a voltage drop (brownout),
 // blink the LED very fast for 3 seconds so it's visible without a computer.
@@ -78,6 +86,10 @@ void setup() {
   moveServo(LOCKED_ANGLE);       // start locked (fail-secure)
 
   connectWiFi();
+    
+  server.on("/", handleRoot);  // when "/" is requested, call handleRoot
+  server.begin();
+  Serial.println("Web server started");
 }
 
 void loop() {
@@ -88,13 +100,6 @@ void loop() {
     WiFi.disconnect();
     connectWiFi();
   }
-
-  // Servo test: unlock, wait, lock, wait
-  moveServo(UNLOCKED_ANGLE);
-  Serial.println("Unlocked");
-  delay(2000);
-
-  moveServo(LOCKED_ANGLE);
-  Serial.println("Locked");
-  delay(2000);
+  
+  server.handleClient();  // answer any waiting browser request
 }
