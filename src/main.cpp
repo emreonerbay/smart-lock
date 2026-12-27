@@ -15,12 +15,37 @@ const int UNLOCKED_ANGLE = 90;
 
 Servo lockServo;
 int currentAngle = LOCKED_ANGLE;  // remember where the servo is
+bool isLocked = true;  // current lock state
 
 WebServer server(80);  // port 80: default port for HTTP
 
-// Runs when a browser opens the main page "/"
+// Main page: shows the state and two buttons
 void handleRoot() {
-  server.send(200, "text/html", "<h1>Smart Lock</h1><p>Hello from ESP32!</p>");
+  String page = "<h1>Smart Lock</h1>";
+  page += isLocked ? "<p>Status: LOCKED</p>" : "<p>Status: UNLOCKED</p>";
+  page += "<form action='/lock' method='POST'><button>Lock</button></form>";
+  page += "<form action='/unlock' method='POST'><button>Unlock</button></form>";
+  server.send(200, "text/html", page);
+}
+
+// Send the browser back to the main page
+void goHome() {
+  server.sendHeader("Location", "/");
+  server.send(303);
+}
+
+void handleLock() {
+  isLocked = true;
+  digitalWrite(LED_PIN, LED_OFF);
+  Serial.println("Locked");
+  goHome();
+}
+
+void handleUnlock() {
+  isLocked = false;
+  digitalWrite(LED_PIN, LED_ON);
+  Serial.println("Unlocked");
+  goHome();
 }
 
 // If the last reset was caused by a voltage drop (brownout),
@@ -70,7 +95,7 @@ void connectWiFi() {
     delay(250);
   }
 
-  digitalWrite(LED_PIN, LED_ON);  // solid LED = connected
+    digitalWrite(LED_PIN, isLocked ? LED_OFF : LED_ON);  // LED on = unlocked
   Serial.println();
   Serial.print("Connected! IP address: ");
   Serial.println(WiFi.localIP());
@@ -88,6 +113,8 @@ void setup() {
   connectWiFi();
     
   server.on("/", handleRoot);  // when "/" is requested, call handleRoot
+  server.on("/lock", HTTP_POST, handleLock);
+  server.on("/unlock", HTTP_POST, handleUnlock);
   server.begin();
   Serial.println("Web server started");
 }
