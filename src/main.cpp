@@ -10,11 +10,10 @@ const int LED_ON  = LOW;   // this board's built-in LED is active-low
 const int LED_OFF = HIGH;
 
 const int SERVO_PIN      = 13;
-const int LOCKED_ANGLE   = 10;  // avoid the mechanical end stop at 0
+const int LOCKED_ANGLE   = 05;  // avoid the mechanical end stop at 0
 const int UNLOCKED_ANGLE = 90;
 
 Servo lockServo;
-int currentAngle = LOCKED_ANGLE;  // remember where the servo is
 bool isLocked = true;  // current lock state
 
 WebServer server(80);  // port 80: default port for HTTP
@@ -23,6 +22,8 @@ WebServer server(80);  // port 80: default port for HTTP
 void handleRoot() {
   String page = "<h1>Smart Lock</h1>";
   page += isLocked ? "<p>Status: LOCKED</p>" : "<p>Status: UNLOCKED</p>";
+  page += "<meta name='viewport' content='width=device-width, initial-scale=1'>";
+  page += "<style>button { width: 100%; padding: 26px; margin-top: 16px; font-size: 28px; }</style>";
   page += "<form action='/lock' method='POST'><button>Lock</button></form>";
   page += "<form action='/unlock' method='POST'><button>Unlock</button></form>";
   server.send(200, "text/html", page);
@@ -72,21 +73,20 @@ void checkResetReason() {
   }
 }
 
-// Move the servo gradually (1 degree at a time) to reduce the current spike,
-// then release it so it doesn't draw holding current between moves.
+// Move the servo straight to the target angle
 void moveServo(int targetAngle) {
-  lockServo.attach(SERVO_PIN, 500, 2400);
+  if (!lockServo.attached()) lockServo.attach(SERVO_PIN, 500, 2400);
 
-  int step = (targetAngle > currentAngle) ? 1 : -1;
-  for (int angle = currentAngle; angle != targetAngle; angle += step) {
-    lockServo.write(angle);
-    delay(10);  // 10 ms per degree: about 0.8 s for 80 degrees
-  }
+  
   lockServo.write(targetAngle);
-  delay(200);   // let it settle at the final angle
+  delay(500); // give the servo time to get there
 
-  lockServo.detach();
-  currentAngle = targetAngle;
+  // Stop the signal cleanly: cutting a pulse short make the servo
+  // read it as a smaller angle and move
+  lockServo.release(); // no new pulses after the current one
+  delay(40);           // wait two signal periods (20 ms each)
+  lockServo.detach(); // disabled for the test
+  
 }
 
 void connectWiFi() {
