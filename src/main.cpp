@@ -34,17 +34,25 @@ void goHome() {
   server.send(303);
 }
 
+void moveServo(int targetAngle);  // defined further down
+
+// The only place that changes the lock: servo, state and LED together
+void setLocked(bool locked) {
+  if (locked == isLocked) return;  // already there, nothing to do
+
+  moveServo(locked ? LOCKED_ANGLE : UNLOCKED_ANGLE);
+  isLocked = locked;
+  digitalWrite(LED_PIN, isLocked ? LED_OFF : LED_ON);  // LED on = unlocked
+  Serial.println(isLocked ? "Locked" : "Unlocked");
+}
+
 void handleLock() {
-  isLocked = true;
-  digitalWrite(LED_PIN, LED_OFF);
-  Serial.println("Locked");
+  setLocked(true);
   goHome();
 }
 
 void handleUnlock() {
-  isLocked = false;
-  digitalWrite(LED_PIN, LED_ON);
-  Serial.println("Unlocked");
+  setLocked(false);
   goHome();
 }
 
