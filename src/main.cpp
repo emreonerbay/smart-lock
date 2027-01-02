@@ -4,24 +4,25 @@
 #include <ESP32Servo.h>
 #include <esp_system.h>
 #include "secrets.h"
+#include "LockCore.h"
 
 const int LED_PIN = 2;
 const int LED_ON  = LOW;   // this board's built-in LED is active-low
 const int LED_OFF = HIGH;
 
 const int SERVO_PIN      = 13;
-const int LOCKED_ANGLE   = 05;  // avoid the mechanical end stop at 0
+const int LOCKED_ANGLE   = 5;  // avoid the mechanical end stop at 0
 const int UNLOCKED_ANGLE = 90;
 
 Servo lockServo;
-bool isLocked = true;  // current lock state
+LockCore lockCore;  // the lock's rules and state
 
 WebServer server(80);  // port 80: default port for HTTP
 
 // Main page: shows the state and two buttons
 void handleRoot() {
   String page = "<h1>Smart Lock</h1>";
-  page += isLocked ? "<p>Status: LOCKED</p>" : "<p>Status: UNLOCKED</p>";
+  page += lockCore.isLocked() ? "<p>Status: LOCKED</p>" : "<p>Status: UNLOCKED</p>";
   page += "<meta name='viewport' content='width=device-width, initial-scale=1'>";
   page += "<style>button { width: 100%; padding: 26px; margin-top: 16px; font-size: 28px; }</style>";
   page += "<form action='/lock' method='POST'><button>Lock</button></form>";
@@ -37,23 +38,21 @@ void goHome() {
 
 void moveServo(int targetAngle);  // defined further down
 
-// The only place that changes the lock: servo, state and LED together
-void setLocked(bool locked) {
-  if (locked == isLocked) return;  // already there, nothing to do
-
+// Make the servo and LED match the lock's state
+void updateHardware() {
+  bool locked = lockCore.isLocked();
   moveServo(locked ? LOCKED_ANGLE : UNLOCKED_ANGLE);
-  isLocked = locked;
-  digitalWrite(LED_PIN, isLocked ? LED_OFF : LED_ON);  // LED on = unlocked
-  Serial.println(isLocked ? "Locked" : "Unlocked");
+  digitalWrite(LED_PIN, locked ? LED_OFF : LED_ON);  // LED on = unlocked
+  Serial.println(locked ? "Locked" : "Unlocked");
 }
 
 void handleLock() {
-  setLocked(true);
+  if (lockCore.lock()) updateHardware();
   goHome();
 }
 
 void handleUnlock() {
-  setLocked(false);
+  if (lockCore.unlock()) updateHardware();
   goHome();
 }
 
@@ -81,11 +80,11 @@ void moveServo(int targetAngle) {
   lockServo.write(targetAngle);
   delay(500); // give the servo time to get there
 
-  // Stop the signal cleanly: cutting a pulse short make the servo
+  // Stop the signal cleanly: cutting a pulse short makes the servo
   // read it as a smaller angle and move
   lockServo.release(); // no new pulses after the current one
   delay(40);           // wait two signal periods (20 ms each)
-  lockServo.detach(); // disabled for the test
+  lockServo.detach(); // let go of the servo until the next move
   
 }
 
@@ -103,7 +102,7 @@ void connectWiFi() {
     delay(250);
   }
 
-    digitalWrite(LED_PIN, isLocked ? LED_OFF : LED_ON);  // LED on = unlocked
+  digitalWrite(LED_PIN, lockCore.isLocked() ? LED_OFF : LED_ON);  // LED on = unlocked
   Serial.println();
   Serial.print("Connected! IP address: ");
   Serial.println(WiFi.localIP());
